@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Tree</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<style>
+  :root { --bg: #f5f4ef; --ink: #1c1c1e; --muted: #6a6a70; --card: #fff; --line: #e4e1d8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 120px; }
+
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+  header h1 { font-size: 28px; margin: 0 auto 0 0; }
+  header button { border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 6px 12px;
+    font: inherit; font-size: 14px; cursor: pointer; color: var(--ink); }
+  header button:hover { background: #fbfaf7; }
+
+  /* ---------- one topic ---------- */
+  .node { margin: 8px 0; }
+  .row { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; font: inherit; color: inherit;
+    background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--hue);
+    border-radius: 12px; padding: 10px 14px; cursor: pointer; transition: box-shadow .15s; }
+  .row:hover { box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+  .chev { flex: none; width: 16px; color: var(--hue); transition: transform .25s; font-size: 13px; }
+  .open > .row .chev { transform: rotate(90deg); }
+  .leaf > .row .chev::before { content: "•"; } .parent > .row .chev::before { content: "▶"; }
+  .row .t { font-weight: 600; white-space: nowrap; }
+  .row .s { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .row .k { margin-left: auto; flex: none; font-size: 12px; color: var(--hue); font-weight: 600; }
+  .depth-0 > .row { padding: 14px 16px; font-size: 19px; }
+
+  /* expand / collapse: animate height via grid rows (cheap, no JS measuring) */
+  .panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s ease; }
+  .open > .panel { grid-template-rows: 1fr; }
+  .inner { min-height: 0; overflow: hidden; }
+  .node:not(.open) > .panel > .inner { visibility: hidden; transition: visibility 0s .28s; }
+  .wrap { padding: 4px 0 2px 18px; margin-left: 9px; border-left: 2px solid color-mix(in srgb, var(--hue) 30%, transparent); }
+
+  .content { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+    margin: 6px 0 4px; display: grid; gap: 18px; }
+  .content.has-fig { grid-template-columns: minmax(0, 1fr) 260px; }
+  @media (max-width: 680px) { .content.has-fig { grid-template-columns: 1fr; } }
+  .content p { margin: 0 0 10px; } .content ul { margin: 0 0 10px; padding-left: 20px; } .content li { margin-bottom: 4px; }
+  .content .lead { color: var(--muted); }
+  .callout { border-left: 3px solid var(--hue); background: color-mix(in srgb, var(--hue) 7%, white);
+    padding: 8px 12px; border-radius: 0 8px 8px 0; margin: 10px 0; font-size: 15px; }
+  figure { margin: 0; color: var(--hue); background: color-mix(in srgb, var(--hue) 5%, white); border-radius: 10px; padding: 12px; align-self: start; }
+  figure svg, figure img { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 12px; margin-top: 6px; text-align: center; }
+  .content h1, .content h2, .content h3 { font-size: 17px; margin: 14px 0 6px; }
+  .content code { background: #f1efe8; padding: 1px 5px; border-radius: 5px; font-size: 14px; }
+  .content pre { background: #f1efe8; padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
+  .content pre code { background: none; padding: 0; }
+  .content table { border-collapse: collapse; margin: 0 0 10px; } .content td, .content th { border: 1px solid var(--line); padding: 4px 10px; }
+  .content img { max-width: 100%; border-radius: 8px; }
+  .content svg { width: 100%; max-width: 300px; height: auto; display: block; color: var(--hue); margin: 4px auto 10px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--hue); }
+  .caption { color: var(--muted); font-size: 12px; text-align: center; }
+  .err { background: #fff3f0; border: 1px solid #f3c2b5; color: #9a3412; border-radius: 10px; padding: 10px 14px; margin: 8px 0; font-size: 14px; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <button id="expand">全部展开</button>
+    <button id="collapse">全部收起</button>
+  </header>
+  <div id="tree"></div>
+</main>
+
+<script>
+addEventListener("load", async () => {
+  const HUES = ["#3b6fd8", "#d9582b", "#2a9d6f", "#8b5cf6", "#c2410c", "#0e8fa3", "#b8336a", "#6b7f1f"];
+  const root = { title: "我的课程", children: await loadCourses() };
+  const tree = document.getElementById("tree");
+  const KEY = "knowledge-tree-open";
+  const openSet = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+  const save = () => localStorage.setItem(KEY, JSON.stringify([...openSet]));
+  document.getElementById("title").textContent = root.title;
+
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9一-龥]+/g, "-").replace(/^-|-$/g, "") || "n";
+  const count = n => (n.children || []).reduce((s, c) => s + 1 + count(c), 0);
+  const typeset = el => window.renderMathInElement && renderMathInElement(el, {
+    delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false });
+
+  // ---------- courses/*.md → tree ----------
+  // Each course is one Markdown file: front matter (title / summary / order), then headings.
+  // "#" = big topic, "##" = sub-topic, …; a "> line" right under a heading is its one-line summary.
+  async function loadCourses() {
+    let files = [];
+    try { files = await (await fetch("courses/index.json", { cache: "no-store" })).json(); }
+    catch {  // local preview: read the folder listing the dev server gives
+      const html = await (await fetch("courses/")).text();
+      files = [...html.matchAll(/href="([^"]+\.md)"/g)].map(m => decodeURIComponent(m[1]));
+    }
+    const courses = await Promise.all(files.map(async f => {
+      try { return parseCourse(await (await fetch("courses/" + encodeURIComponent(f), { cache: "no-store" })).text(), f); }
+      catch (e) { return { title: f, summary: "这个文件读取失败：" + e.message, md: "" }; }
+    }));
+    return courses.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.title.localeCompare(b.title));
+  }
+
+  function parseCourse(text, file) {
+    text = text.replace(/\r\n/g, "\n");
+    const meta = {};
+    const fm = text.match(/^---\n([\s\S]*?)\n---\n?/);
+    if (fm) {
+      fm[1].split("\n").forEach(l => { const m = l.match(/^(\w+):\s*(.*)$/); if (m) meta[m[1]] = m[2].trim(); });
+      text = text.slice(fm[0].length);
+    }
+    const course = { title: meta.title || file.replace(/\.md$/, ""), summary: meta.summary || "",
+      order: meta.order ? +meta.order : undefined, id: file.replace(/\.md$/, ""), md: "", children: [] };
+    const stack = [{ node: course, level: 0 }];
+    let cur = course, fence = false, fresh = false;
+    for (const line of text.split("\n")) {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      const h = !fence && line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+      if (h) {
+        const level = h[1].length, node = { title: h[2], md: "", children: [] };
+        while (stack.length > 1 && stack[stack.length - 1].level >= level) stack.pop();
+        stack[stack.length - 1].node.children.push(node);
+        stack.push({ node, level }); cur = node; fresh = true; continue;
+      }
+      if (fresh && !line.trim()) continue;
+      const q = fresh && !cur.summary && line.match(/^>\s?(.*)$/);
+      if (q) { cur.summary = q[1].trim(); continue; }
+      fresh = false;
+      cur.md += line + "\n";
+    }
+    (function tidy(n) { if (!n.md.trim()) n.md = null; n.children.forEach(tidy); if (!n.children.length) delete n.children; })(course);
+    return course;
+  }
+
+  // markdown → HTML, keeping $…$ / $$…$$ away from the markdown parser so KaTeX gets them intact
+  function md(src) {
+    const math = [];
+    const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    src = src.replace(/\\\$/g, "%%DOLLAR%%")        // \$ = a literal dollar sign, not math
+      .replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/g, m => `%%MATH${math.push(esc(m)) - 1}%%`);
+    const html = window.marked ? marked.parse(src) : `<pre>${esc(src)}</pre>`;
+    return html.replace(/%%MATH(\d+)%%/g, (_, i) => math[i]).replace(/%%DOLLAR%%/g, () => "<span>$</span>");
+  }
+
+  // one topic row; its content and children are only built the first time it is opened
+  function make(n, depth, path, hue) {
+    const kids = n.children || [];
+    const el = document.createElement("div");
+    el.className = `node depth-${depth} ${kids.length ? "parent" : "leaf"}`;
+    el.style.setProperty("--hue", hue);
+    el.innerHTML = `
+      <button class="row"><span class="chev"></span><span class="t">${n.title}</span>
+        ${n.summary ? `<span class="s">${n.summary}</span>` : ""}
+        ${kids.length ? `<span class="k">${count(n)}</span>` : ""}</button>
+      <div class="panel"><div class="inner"><div class="wrap"></div></div></div>`;
+    const wrap = el.querySelector(".wrap");
+    let built = false;
+    el.build = () => {
+      if (built) return; built = true;
+      const body = n.md != null ? md(n.md) : n.body;
+      const fig = n.svg || (n.image ? `<img src="${n.image}" alt="">` : "");
+      if (body || fig) {
+        const c = document.createElement("div");
+        c.className = "content" + (fig ? " has-fig" : "");
+        c.innerHTML = `<div>${body || (n.summary ? `<p class="lead">${n.summary}</p>` : "")}</div>
+          ${fig ? `<figure>${fig}${n.caption ? `<figcaption>${n.caption}</figcaption>` : ""}</figure>` : ""}`;
+        wrap.append(c); typeset(c);
+      } else if (!kids.length) {
+        wrap.innerHTML = `<div class="content"><p class="lead">${n.summary || "（还没有内容）"}</p></div>`;
+      }
+      kids.forEach((k, i) => wrap.append(make(k, depth + 1, path + "/" + (k.id || slug(k.title)),
+        k.hue || (depth === 0 ? HUES[i % HUES.length] : hue))));
+    };
+    el.setOpen = open => {
+      if (open) el.build();
+      el.classList.toggle("open", open);
+      open ? openSet.add(path) : openSet.delete(path);
+    };
+    el.querySelector(".row").addEventListener("click", () => { el.setOpen(!el.classList.contains("open")); save(); });
+    if (openSet.has(path)) el.setOpen(true);
+    return el;
+  }
+
+  (root.children || []).forEach((c, i) =>
+    tree.append(make(c, 0, c.id || slug(c.title), c.hue || HUES[(i + 3) % HUES.length])));
+
+  document.getElementById("expand").onclick = () => {
+    // opening a topic builds its children, so keep going until nothing closed is left
+    for (let closed; (closed = tree.querySelectorAll(".node:not(.open)")).length;) closed.forEach(n => n.setOpen(true));
+    save();
+  };
+  document.getElementById("collapse").onclick = () => {
+    tree.querySelectorAll(".node.open").forEach(n => n.setOpen(false)); save();
+  };
+});
+</script>
+</body>
+</html>
