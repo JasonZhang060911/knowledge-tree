@@ -34,6 +34,28 @@
   .row .s { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .row .k { margin-left: auto; flex: none; font-size: 12px; color: var(--hue); font-weight: 600; }
   .depth-0 > .row { padding: 14px 16px; font-size: 19px; }
+  .depth-1 > .row { padding: 12px 16px; font-size: 17px; }
+  .card > .row .chev::before { content: "▶"; }
+
+  /* a topic card: all its sub-points in one scrollable reading panel */
+  .content.card { display: block; padding: 0; overflow-y: auto; max-height: min(78vh, 1000px);
+    position: relative; overscroll-behavior: contain; font-size: 15.5px; line-height: 1.75; }
+  .card .body { padding: 18px 26px 26px; }
+  .card .toc { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 10px 16px; background: color-mix(in srgb, var(--hue) 5%, white); border-bottom: 1px solid var(--line); }
+  .card .toc button { border: 1px solid color-mix(in srgb, var(--hue) 30%, var(--line)); background: white; color: var(--ink);
+    border-radius: 999px; padding: 2px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .card .toc button:hover, .card .toc button.on { background: var(--hue); color: white; border-color: var(--hue); }
+  .sec { padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--line); scroll-margin-top: 56px; }
+  .body > .sec:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
+  .sec .sec { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 14px; }
+  .content .sec-t { font-size: 18px; margin: 0 0 2px; color: var(--hue); }
+  .content .sec .sec .sec-t { font-size: 16px; color: var(--ink); }
+  .sec-s { color: var(--muted); font-size: 14px; margin: 0 0 12px !important; }
+  .card ul { padding-left: 22px; } .card li { margin-bottom: 7px; } .card li > ul { margin-top: 6px; }
+  .card p { margin: 0 0 12px; } .card .katex-display { margin: 12px 0; }
+  .card table { margin: 8px 0 14px; } .card .callout { margin: 14px 0; }
+  .card .body > p.lead { margin-bottom: 4px; }
 
   /* expand / collapse: animate height via grid rows (cheap, no JS measuring) */
   .panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s ease; }
@@ -59,7 +81,7 @@
   .content pre code { background: none; padding: 0; }
   .content table { border-collapse: collapse; margin: 0 0 10px; } .content td, .content th { border: 1px solid var(--line); padding: 4px 10px; }
   .content img { max-width: 100%; border-radius: 8px; }
-  .content svg { width: 100%; max-width: 300px; height: auto; display: block; color: var(--hue); margin: 4px auto 10px; }
+  .content svg:not(.katex svg) { width: 100%; max-width: 300px; height: auto; display: block; color: var(--hue); margin: 4px auto 10px; }
   .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--hue); }
   .caption { color: var(--muted); font-size: 12px; text-align: center; }
   .err { background: #fff3f0; border: 1px solid #f3c2b5; color: #9a3412; border-radius: 10px; padding: 10px 14px; margin: 8px 0; font-size: 14px; }
@@ -117,7 +139,7 @@ addEventListener("load", async () => {
       text = text.slice(fm[0].length);
     }
     const course = { title: meta.title || file.replace(/\.md$/, ""), summary: meta.summary || "",
-      order: meta.order ? +meta.order : undefined, id: file.replace(/\.md$/, ""), md: "", children: [] };
+      order: meta.order ? +meta.order : undefined, fold: meta.fold ? +meta.fold : 2, id: file.replace(/\.md$/, ""), md: "", children: [] };
     const stack = [{ node: course, level: 0 }];
     let cur = course, fence = false, fresh = false;
     for (const line of text.split("\n")) {
@@ -150,20 +172,50 @@ addEventListener("load", async () => {
   }
 
   // one topic row; its content and children are only built the first time it is opened
-  function make(n, depth, path, hue) {
-    const kids = n.children || [];
+  // headings deeper than the card level are not rows: they become sections inside the card
+  function sections(kids, lvl) {
+    return kids.map(k => `<section class="sec"><h${Math.min(lvl, 6)} class="sec-t">${k.title}</h${Math.min(lvl, 6)}>
+      ${k.summary ? `<p class="sec-s">${k.summary}</p>` : ""}${k.md != null ? md(k.md) : ""}
+      ${k.children ? sections(k.children, lvl + 1) : ""}</section>`).join("");
+  }
+
+  function make(n, depth, path, hue, fold) {
+    if (depth === 0 && n.fold) fold = n.fold;
+    const isCard = depth > 0 && depth >= fold;
+    const sub = n.children || [];
+    const kids = isCard ? [] : sub;
     const el = document.createElement("div");
-    el.className = `node depth-${depth} ${kids.length ? "parent" : "leaf"}`;
+    el.className = `node depth-${depth} ${isCard ? "card" : kids.length ? "parent" : "leaf"}`;
     el.style.setProperty("--hue", hue);
     el.innerHTML = `
       <button class="row"><span class="chev"></span><span class="t">${n.title}</span>
         ${n.summary ? `<span class="s">${n.summary}</span>` : ""}
-        ${kids.length ? `<span class="k">${count(n)}</span>` : ""}</button>
+        ${kids.length ? `<span class="k">${depth + 1 >= fold ? kids.length : count(n)}</span>` : ""}</button>
       <div class="panel"><div class="inner"><div class="wrap"></div></div></div>`;
     const wrap = el.querySelector(".wrap");
     let built = false;
     el.build = () => {
       if (built) return; built = true;
+      if (isCard) {
+        const c = document.createElement("div");
+        c.className = "content card";
+        c.innerHTML = (sub.length > 1 ? `<nav class="toc">${sub.map((k, i) => `<button data-i="${i}">${k.title}</button>`).join("")}</nav>` : "")
+          + `<div class="body">${n.md != null ? md(n.md) : ""}${sections(sub, 3)}</div>`;
+        const secs = [...c.querySelectorAll(":scope > .body > .sec")], btns = [...c.querySelectorAll(".toc button")];
+        btns.forEach(b => b.onclick = () => {
+          const toc = c.querySelector(".toc");
+          c.scrollTo({ top: secs[+b.dataset.i].offsetTop - (toc ? toc.offsetHeight : 0) - 6, behavior: "smooth" });
+        });
+        if (btns.length) c.addEventListener("scroll", () => {   // highlight the section being read
+          const y = c.scrollTop + c.querySelector(".toc").offsetHeight + 20;
+          let cur = 0; secs.forEach((s, i) => { if (s.offsetTop <= y) cur = i; });
+          btns.forEach((b, i) => b.classList.toggle("on", i === cur));
+        }, { passive: true });
+        if (!n.md && !sub.length) c.innerHTML = `<div class="body"><p class="lead">${n.summary || "（还没有内容）"}</p></div>`;
+        c.querySelectorAll("svg[viewBox]:not(.katex svg)").forEach(v => {   // same text size for every figure
+          const w = v.viewBox.baseVal.width; if (w) v.style.maxWidth = Math.round(w * 1.3) + "px"; });
+        wrap.append(c); typeset(c); return;
+      }
       const body = n.md != null ? md(n.md) : n.body;
       const fig = n.svg || (n.image ? `<img src="${n.image}" alt="">` : "");
       if (body || fig) {
@@ -176,7 +228,7 @@ addEventListener("load", async () => {
         wrap.innerHTML = `<div class="content"><p class="lead">${n.summary || "（还没有内容）"}</p></div>`;
       }
       kids.forEach((k, i) => wrap.append(make(k, depth + 1, path + "/" + (k.id || slug(k.title)),
-        k.hue || (depth === 0 ? HUES[i % HUES.length] : hue))));
+        k.hue || (depth === 0 ? HUES[i % HUES.length] : hue), fold)));
     };
     el.setOpen = open => {
       if (open) el.build();
@@ -189,7 +241,7 @@ addEventListener("load", async () => {
   }
 
   (root.children || []).forEach((c, i) =>
-    tree.append(make(c, 0, c.id || slug(c.title), c.hue || HUES[(i + 3) % HUES.length])));
+    tree.append(make(c, 0, c.id || slug(c.title), c.hue || HUES[(i + 3) % HUES.length], 2)));
 
   document.getElementById("expand").onclick = () => {
     // opening a topic builds its children, so keep going until nothing closed is left
